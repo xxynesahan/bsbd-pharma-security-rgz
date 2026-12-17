@@ -1,0 +1,54 @@
+РГЗ — шпаргалка для защиты (Юдина Ю.А.)
+
+Цель: дополнить фармацевтическую БД временными привилегиями JIT.
+RBAC — кому какая операция разрешена (роли и GRANT).
+RLS — над какими строками разрешена операция (политики USING / WITH CHECK).
+JIT — на какое время разрешена операция с повышенными требованиями.
+
+Что было сделано:
+• Схемы app — бизнес-данные; ref — справочники; audit — журналы; stg — промежуточные данные.
+• Сегмент — аптечная сеть, network_id. У лекарства сеть через company_id.
+• app_reader читает; app_writer изменяет свою сеть; auditor видит все сегменты;
+  app_owner владеет бизнес-функциями; ddl_admin/dml_admin/security_admin разделяют обязанности.
+• FORCE RLS включает применение политик и к обычному владельцу таблицы.
+  Суперпользователь и BYPASSRLS исключение. app_owner и security_admin без BYPASSRLS.
+• SECURITY DEFINER выполняет функцию с правами владельца. search_path pg_catalog, pg_temp
+  и полные имена таблиц защищают от подмены объектов.
+• app.get_user_network_id() извлекает номер сети из роли network_N_reader/writer.
+  GUC — переменная контекста сеанса, но права нельзя основывать только на ней.
+• VIEW companies_public: WITH CHECK OPTION не даёт вывести запись за рамки представления.
+  medicine_reports: SECURITY BARRIER и SECURITY INVOKER, агрегаты по статусу и сети.
+• audit.row_change_log: old/new JSONB, U/D, время, session_user, network_id.
+  ФИО, телефон, дата рождения, история болезни и диагноз маскируются "***".
+• backup_audit_logs(N) перемещает записи старше N дней в архив в одной транзакции.
+  Это архивирование, а не внешняя резервная копия.
+• CHECK отвечает за простое условие. Триггер — процедура перед/после операции.
+  CHECK 171 мс, триггер 190 мс на 10 тыс. строк (ЛР2). Разница 19 мс, 11,1%.
+  RLS Q1 +20,8%, Q2 +3,6% (ЛР4). Индекс (company_id,status) 8,636 -> 0,433 мс.
+  
+JIT (главное):
+1. app_writer вызывает request_temp_privilege('delete_medicine',1).
+2. Функция проверяет членство и допустимую операцию; длительность от 1 до 15 минут.
+3. request_time = clock_timestamp(), expires_at = request_time + N минут.
+4. Создаёт случайный билет UUID, пишет SHA-256 билета и метаданные в audit.temp_access_log.
+5. GUC app.temp_privilege_until и app.temp_privilege_ticket устанавливаются в сеансе.
+6. BEFORE DELETE statement и row: сверяют срок, роль, login, PID, хэш и GUC с журналом.
+7. При отсутствии разрешения или истечении — ошибка 42501. Планировщик не нужен.
+8. Успешное удаление ещё проходит RLS и пишется AFTER DELETE в audit.row_change_log.
+   У пользователя нет прямого INSERT/UPDATE в audit.temp_access_log. Изменение GUC
+   не продлевает запись журнала. Это не GRANT/REVOKE по таймеру, а логический запрет.
+
+Что показывать:
+- SET ROLE network_1_writer; попытка DELETE без запроса -> 42501.
+- SELECT app.request_temp_privilege('delete_medicine',1); -> срок.
+- DELETE ... WHERE medicine_id=900001 RETURNING medicine_id,name; -> JIT_TEST_1.
+- Через минуту DELETE ... WHERE medicine_id=900002 -> 42501.
+- RESET ROLE; SELECT request_time,caller_role,operation,expires_at,
+  expires_at>clock_timestamp() AS active FROM audit.temp_access_log;
+- SELECT ... FROM audit.row_change_log WHERE old_data->>'medicine_id'='900001';
+  D, changed_by postgres, так как сеанс открыт postgres, SET ROLE переключает current_user;
+  в отдельном журнале JIT caller_role = network_1_writer.
+
+Честное уточнение: измерения ЛР2/ЛР4 не повторялись в новых испытаниях.
+JIT проверен фактически. Init составлен по выгрузке с дополнительными исправлениями;
+развёртывание в новой БД ещё нужно проверить. PgAudit зависит от установки и перезапуска.
