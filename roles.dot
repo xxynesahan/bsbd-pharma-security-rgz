@@ -1,0 +1,22 @@
+digraph G {graph [bgcolor="white",fontname="Liberation Serif",ranksep=.46,nodesep=.26]; node [shape=box,fontname="Liberation Serif",fontsize=13,style="rounded",color="#242424"]; edge [fontname="Liberation Serif",fontsize=10,color="#333333"];
+rankdir=LR;
+r[label="reader / network_N_reader"]; w[label="writer / network_N_writer"]; a[label="auditors"];
+ar[label="app_reader"]; aw[label="app_writer"]; au[label="auditor"];
+ddl[label="ddl_admin
+(ddl_admins)"]; dml[label="dml_admin
+(dml_admins)"]; sec[label="security_admin
+(security_admins)"]; own[label="app_owner
+(app_owners)"];
+r->ar; w->aw; a->au; ar->read; aw->work; au->audit;
+ddl->dd; dml->mass; sec->cfg; own->sd;
+read[label="SELECT
+своего сегмента"]; work[label="SELECT / INSERT / UPDATE
+DELETE medicine через JIT"]; audit[label="SELECT журналов
+все сегменты"];
+dd[label="Создание объектов
+в схемах"]; mass[label="Массовый DML"]; cfg[label="Политики и журналы
+владелец JIT"]; sd[label="Владелец бизнес-функций
+без BYPASSRLS"];
+{rank=same;ar;aw;au;ddl;dml;sec;own}
+{rank=same;read;work;audit;dd;mass;cfg;sd}
+}

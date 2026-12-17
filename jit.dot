@@ -1,0 +1,18 @@
+digraph G {graph [bgcolor="white",fontname="Liberation Serif",ranksep=.46,nodesep=.26]; node [shape=box,fontname="Liberation Serif",fontsize=13,style="rounded",color="#242424"]; edge [fontname="Liberation Serif",fontsize=10,color="#333333"];
+rankdir=TB;
+start[label="Запрос request_temp_privilege(operation, TTL)"];
+check[label="Роль app_writer?
+Операция разрешена? TTL 1–15?",shape=diamond];
+log[label="audit.temp_access_log
+роль, время, срок, PID, SHA-256"];
+guc[label="GUC: until и случайный ticket"];
+del[label="DELETE FROM app.medicine"];
+verify[label="Запись журнала совпадает?
+clock_timestamp() < expires_at?",shape=diamond];
+rls[label="RLS: строка своей сети?",shape=diamond];
+ok[label="Удаление + audit.row_change_log"];
+err[label="Ошибка 42501"]; no[label="Строка недоступна"];
+start->check;check->log[label="да"];check->err[label="нет"];
+log->guc->del->verify;verify->rls[label="да"];verify->err[label="нет"];
+rls->ok[label="да"];rls->no[label="нет"];
+}

@@ -1,0 +1,22 @@
+digraph G {graph [bgcolor="white",fontname="Liberation Serif",ranksep=.46,nodesep=.26]; node [shape=box,fontname="Liberation Serif",fontsize=13,style="rounded",color="#242424"]; edge [fontname="Liberation Serif",fontsize=10,color="#333333"];
+rankdir=TB;
+user[label="current_user = network_N_writer / reader"];
+parse[label="app.get_user_network_id()
+N из имени роли"];
+gu[label="app.network_id / app.segment_id
+служебный контекст",style=dashed];
+user->parse; gu->parse[style=dashed,label="не определяет права",arrowhead=none];
+parse->direct; parse->dependent;
+direct[label="companies / partners
+network_id = N"];
+dependent[label="medicine / licensee
+EXISTS: компания принадлежит N"];
+direct->pol; dependent->pol;
+pol[label="SELECT / DELETE: USING
+INSERT: WITH CHECK
+UPDATE: USING + WITH CHECK"];
+pol->res; res[label="Строки своей сети"];
+aud[label="auditor / auditors
+отдельная политика"]; aud->all; all[label="SELECT всех сетей"];
+{rank=same;user;aud}
+}
